@@ -1,0 +1,87 @@
+name: Build NixOS R3S image
+
+on:
+  workflow_dispatch:
+    inputs:
+      bsp_release:
+        description: "arm64-mainline-bsp Release tag（需已含 minimal-nixos 资产）"
+        required: true
+        default: "build-20261209"
+        type: string
+      bsp_hash:
+        description: "BSP tar.zst 的 SHA256（SRI，例如 sha256-...）"
+        required: true
+        default: "sha256-QIy09tI0IBE9Tw4uWU6Ulfl2Eg+3m4wELrF4zr77ybA="
+        type: string
+      infra:
+        description: "路由组件"
+        required: true
+        default: base
+        type: choice
+        options: [base, sing-box, l3, yunshu]
+      release_tag:
+        description: "镜像 Release tag；留空 = nixos-img-YYYYMMDD"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: nixos-${{ inputs.infra }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Nix
+        uses: DeterminateSystems/nix-installer-action@main
+
+      - name: Enable flake + cache
+        run: |
+          mkdir -p ~/.config/nix
+          cat > ~/.config/nix/nix.conf <<'EOF'
+          experimental-features = nix-command flakes
+          extra-platforms = aarch64-linux
+          EOF
+
+      - name: Pin BSP release
+        env:
+          BSP_RELEASE: ${{ inputs.bsp_release }}
+          BSP_HASH: ${{ inputs.bsp_hash }}
+        run: |
+          set -euo pipefail
+          sed -i "s|release = \".*\";|release = \"${BSP_RELEASE}\";|" nix/bsp-options.nix
+          sed -i "s|hash = \".*\";|hash = \"${BSP_HASH}\";|" nix/bsp-options.nix
+          grep -E 'release =|hash =' nix/bsp-options.nix
+
+      - name: Build image
+        run: |
+          set -euo pipefail
+          nix build --print-build-logs ".#r3s-${{ inputs.infra }}"
+          ls -lh result/sd-image/
+
+      - name: Compress
+        id: tag
+        env:
+          INPUT_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -euo pipefail
+          DATE="$(date -u +%Y%m%d)"
+          TAG="${INPUT_TAG:-nixos-img-${DATE}}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          IMG="$(ls result/sd-image/*.img | head -1)"
+          gzip -9 -c "$IMG" > "output-${DATE}.img.gz"
+          echo "asset=output-${DATE}.img.gz" >> "$GITHUB_OUTPUT"
+
+      - name: Upload release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" --title "$TAG" --notes "NixOS R3S image (${{ inputs.infra }})"
+          gh release upload "$TAG" output-*.img.gz --clobber
