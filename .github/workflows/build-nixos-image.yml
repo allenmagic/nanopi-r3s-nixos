@@ -86,6 +86,9 @@ jobs:
           ASSET: ${{ steps.tag.outputs.asset }}
         run: |
           set -euo pipefail
-          gh release view "$TAG" >/dev/null 2>&1 || \
-            gh release create "$TAG" --title "$TAG" --notes "NixOS R3S images (BSP ${{ inputs.bsp_release }})"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "$TAG" \
+              --notes "NixOS R3S images (BSP ${{ inputs.bsp_release }})" || \
+              gh release view "$TAG" >/dev/null
+          fi
           gh release upload "$TAG" "$ASSET" --clobber
