@@ -9,13 +9,13 @@ rec {
   kernelRelease = "6.18.67-friendlyelec-nanopi-r3s-minimal-nixos";
 
   # BSP Release tag，例如 build-20261209；升级时同步更新 hash。
-  release = "build-20261209";
+  release = "build-20261210";
 
   url = "https://github.com/allenmagic/arm64-mainline-bsp/releases/download/"
     + "${release}/${board}-${mode}-${kver}.tar.zst";
 
   # 本地当前构建产物的 SHA256（SRI）。CI 发布新资产后必须更新。
-  hash = "sha256-QIy09tI0IBE9Tw4uWU6Ulfl2Eg+3m4wELrF4zr77ybA=";
+  hash = "sha256-HwLegXqxY4IQsE2ScXdGa5+qso1PrVrnH8PzN1Tvmg0=";
 
   # 本地覆盖：R3S_BSP_PATH=/path/to/output/<bsp-dir>（目录）或 .tar.zst
   bspPath = let
